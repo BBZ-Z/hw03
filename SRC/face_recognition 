@@ -1,0 +1,70 @@
+import streamlit as st
+import face_recognition
+import numpy as np
+from PIL import Image, ImageDraw
+
+def main():
+    # 页面配置与标题
+    st.set_page_config(page_title="人脸检测与特征提取", page_icon="🧑‍💻", layout="centered")
+    st.title("🧑‍💻 人脸检测与特征提取 Web 应用")
+    st.write("本应用基于 `face_recognition` 和 `Streamlit`，实现从图片上传到特征提取的完整交互流程。")
+
+    # 1. 侧边栏/主界面：上传图片
+    st.markdown("### 📤 第一步：上传图片")
+    uploaded_file = st.file_uploader("请上传一张包含人脸的清晰图片（支持 JPG/PNG）", type=['jpg', 'jpeg', 'png'])
+
+    if uploaded_file is not None:
+        # 2. 读取并预处理图片
+        image = Image.open(uploaded_file)
+        
+        # 将图片转换为 RGB 模式，避免 PNG 的 Alpha 通道导致报错
+        if image.mode != 'RGB':
+            image = image.convert('RGB')
+            
+        # face_recognition 需要 numpy 数组格式的数据
+        img_array = np.array(image)
+
+        st.markdown("### 📸 第二步：检测与可视化")
+        col1, col2 = st.columns(2)
+
+        with col1:
+            st.image(image, caption="原始图片", use_container_width=True)
+
+        # 使用 spinner 提供良好的用户等待体验
+        with st.spinner('正在调用 dlib 模型检测人脸并提取特征...'):
+            # 核心步骤 A：检测人脸位置，返回列表 [(top, right, bottom, left), ...]
+            face_locations = face_recognition.face_locations(img_array)
+            
+            # 核心步骤 B：提取人脸特征编码，返回 128 维度的向量列表
+            face_encodings = face_recognition.face_encodings(img_array, face_locations)
+
+        # 3. 在图片上绘制矩形框
+        draw_image = image.copy()
+        draw = ImageDraw.Draw(draw_image)
+
+        for (top, right, bottom, left) in face_locations:
+            # 根据图片大小自适应调整线宽
+            line_width = max(2, int(image.width / 150))
+            draw.rectangle(((left, top), (right, bottom)), outline="red", width=line_width)
+
+        with col2:
+            st.image(draw_image, caption=f"检测结果（共发现 {len(face_locations)} 张人脸）", use_container_width=True)
+
+        # 4. 展示特征提取结果
+        st.markdown("### 🧬 第三步：特征提取结果 (128维向量)")
+        if len(face_locations) > 0:
+            st.success(f"✅ 成功检测到 {len(face_locations)} 张人脸！")
+            
+            for i, encoding in enumerate(face_encodings):
+                # 使用 expander 折叠面板，避免长向量占满整个屏幕
+                with st.expander(f"查看第 {i+1} 张人脸的特征数据"):
+                    st.markdown(f"**📍 边界框位置 (Top, Right, Bottom, Left):** `{face_locations[i]}`")
+                    st.markdown("**🔢 128维特征向量（前 10 维示例）:**")
+                    # 展示前 10 维以供验证
+                    st.code(np.round(encoding[:10], 4))
+                    st.caption("（这里仅展示了 128 维中的前 10 个数值，这 128 个数字就是该人脸的唯一数字指纹）")
+        else:
+            st.warning("⚠️ 未能检测到人脸，请尝试上传其他角度更正、清晰度更高的图片。")
+
+if __name__ == "__main__":
+    main()
